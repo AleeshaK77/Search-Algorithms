@@ -1,68 +1,104 @@
 # Pathfinding Analysis: Time and Space Complexity in State-Space Search
 
-This project implements and benchmarks four foundational search algorithms. The primary focus is observing how heuristic information and memory constraints influence the efficiency and feasibility of finding optimal solutions in a 2D grid environment.
+This project implements and benchmarks four foundational search algorithms — BFS, A\*, IDA\*, and SMA\* — on a 2D grid environment. The primary objective is to characterize how heuristic information and memory constraints influence solution optimality, node expansion counts, and practical feasibility. Theoretical complexity predictions are validated against empirical benchmarks on mazes of varying difficulty.
+
+---
 
 ## Project Architecture
 
-*   **`maze.py`**: Defines the state space and the transition model.
-*   **`node.py`**: Bookkeeping for the search tree (state, parent, $g(n)$, $h(n)$, and $f(n)$).
-*   **`heuristics.py`**: Implements Manhattan Distance as a consistent heuristic.
-*   **`bfs.py`**: Uninformed Breadth-First Search.
-*   **`astar.py`**: Optimal Informed Search.
-*   **`idastar.py`**: Iterative-Deepening A*.
-*   **`smastar.py`**: Simplified Memory-Bounded A*.
-*   **`benchmark.py`**: Comparative analysis suite.
+| Module | Responsibility |
+| :--- | :--- |
+| `maze.py` | State space definition and transition model |
+| `node.py` | Search tree nodes encapsulating state, parent pointer, and cost components $g(n)$, $h(n)$, $f(n)$ |
+| `heuristics.py` | Manhattan distance as a consistent admissible heuristic |
+| `bfs.py` | Uninformed breadth-first search |
+| `astar.py` | Optimal informed search |
+| `idastar.py` | Iterative-deepening A\* |
+| `smastar.py` | Simplified memory-bounded A\* |
+| `benchmark.py` | Comparative analysis suite |
 
 ---
 
-##  Theoretical Background
+## Theoretical Background
 
-### 1. Breadth-First Search (BFS)
-BFS is an instance of general graph-search in which the **shallowest** unexpanded node is chosen for expansion. This is achieved using a FIFO queue for the frontier.
-*   **Completeness**: BFS is complete; if the shallowest goal node is at some finite depth $d$, it will eventually be found.
-*   **Optimality**: Technically optimal if path cost is a non-decreasing function of depth (e.g., unit step costs).
-*   **Complexity**: 
-    *   **Time**: $b + b^2 + b^3 + \dots + b^d = O(b^d)$
-    *   **Space**: $O(b^d)$, dominated by the size of the frontier. Every node generated remains in memory.
+### Breadth-First Search
 
-### 2. A* Search
-A* extends search paths from the root using a heuristic $f(n) = g(n) + h(n)$. It is **optimally efficient** for any given consistent heuristic; no other optimal algorithm is guaranteed to expand fewer nodes.
-*   **Complexity**: Time complexity is $O(b^{\epsilon d})$, where $\epsilon$ is the relative error of the heuristic. 
-*   **Limitation**: Because it keeps all generated nodes in memory, A* usually runs out of space long before it runs out of time.
+BFS is an instance of general graph-search in which the shallowest unexpanded node is always selected for expansion, achieved via a FIFO frontier queue. The goal test is applied at node *generation* rather than at selection; consequently, any subsequently discovered path to a state already in the frontier or explored set is discarded, since it cannot be shallower than the existing one.
 
-### 3. Iterative-Deepening A* (IDA*)
-IDA* reduces memory requirements by adapting iterative deepening to the heuristic context. Instead of a depth limit, it uses an **$f$-cost cutoff**. 
-*   **Space**: $O(d)$, linear in the solution depth.
-*   **Trade-off**: It avoids the overhead of maintaining a sorted queue but may visit the same states multiple times across iterations.
+**Completeness.** BFS is complete: if a goal node exists at finite depth $d$, it will be found after generating all nodes at shallower depths.
 
-### 4. Simplified Memory-Bounded A* (SMA*)
-SMA* utilizes all available memory to improve on IDA*. It proceeds like A* until memory is full, at which point it drops the **worst leaf node** (the one with the highest $f$-value). 
-*   **Back-up**: SMA* backs up the value of the forgotten node to its parent. The ancestor of a forgotten subtree knows the quality of the best path in that subtree and only regenerates it when all other paths look worse.
-*   **Completeness/Optimality**: Complete if the shallowest goal node depth $d$ is less than the memory size. Optimal if the optimal solution is reachable.
-*   **Thrashing**: If memory is too restrictive, the algorithm may delete and regenerate the same optimal branches repeatedly, causing node expansion counts to spike.
+**Optimality.** BFS is optimal when path cost is a non-decreasing function of depth — most commonly, when all actions have uniform cost.
+
+**Complexity.** Consider a uniform tree with branching factor $b$. The root generates $b$ nodes; each generates $b$ more, yielding $b^2$ at depth 2; and so on. For a solution at depth $d$, the total nodes generated in the worst case are
+
+$$b + b^2 + b^3 + \cdots + b^d = O(b^d).$$
+
+Space complexity is $O(b^d)$, dominated by the frontier: $O(b^{d-1})$ nodes reside in the explored set and $O(b^d)$ in the frontier. Every generated node remains in memory.
 
 ---
 
-## Performance Benchmarking
+### A\* Search
 
-Benchmark results on a 10x10 maze (Solution Depth $d = 19$):
+A\* extends search paths using $f(n) = g(n) + h(n)$, where $g(n)$ is the path cost from the root and $h(n)$ is a consistent admissible heuristic estimate of the cost to the goal. Among all optimal algorithms that extend paths from the root using the same heuristic information, A\* is **optimally efficient**: no such algorithm is guaranteed to expand fewer nodes, since any algorithm that does not expand all nodes with $f(n) < C^*$ risks missing the optimal solution.
 
-| Algorithm | Path Length | Nodes Expanded | Max Memory (Nodes) | Time (ms) |
+**Complexity.** For problems with constant step costs, complexity is analysed via the *relative error* of the heuristic, $\epsilon \equiv (h^* - h)/h^*$, where $h^*$ is the true cost from the root to the goal. Under a tree-structured state space with a single goal, the time complexity of A\* is $O(b^{\epsilon d})$, where $d$ is the solution depth. This follows from the absolute-error bound $O(b^\Delta)$ with $\Delta \equiv h^* - h$; for constant step costs, $\Delta = \epsilon h^* = \epsilon d$. Since $O(b^{\epsilon d}) = O((b^\epsilon)^d)$, the effective branching factor is $b^\epsilon$. For most practical heuristics, $\epsilon$ is constant or growing, so time complexity remains exponential in $d$.
+
+In graph-structured state spaces with many near-optimal goals, there can be exponentially many states satisfying $f(n) < C^*$ even under a bounded absolute error, and the search can be led astray from the optimal path at a cost proportional to the number of goals within a factor $\epsilon$ of the optimal cost.
+
+**Limitation.** Because A\* retains all generated nodes in memory, it typically exhausts available space long before time becomes a bottleneck.
+
+---
+
+### Iterative-Deepening A\* (IDA\*)
+
+IDA\* reduces the memory requirements of A\* by adapting iterative deepening to the heuristic context. Rather than a depth cutoff, each iteration uses an $f$-cost threshold; at the start of each new iteration, the cutoff is set to the smallest $f$-cost that exceeded the previous threshold. IDA\* avoids the overhead of maintaining a sorted priority queue, making it practical for many problems with unit step costs.
+
+**Space complexity.** $O(d)$ — linear in the solution depth.
+
+**Trade-off.** States may be visited multiple times across iterations, incurring redundant node expansions absent in A\*.
+
+---
+
+### Simplified Memory-Bounded A\* (SMA\*)
+
+SMA\* utilises all available memory, proceeding identically to A\* until the memory limit is reached. At that point, it cannot add a new node without dropping an existing one. SMA\* always drops the **worst leaf** — the leaf with the highest $f$-value — and backs up that value to the pruned node's parent. The ancestor of a forgotten subtree thereby retains the quality of the best path through that subtree, and regenerates it only when all other paths appear worse. As Russell & Norvig (2010) note, if all leaf nodes share the same $f$-value, SMA\* expands the *newest* best leaf and deletes the *oldest* worst leaf to prevent selecting the same node for both operations simultaneously.
+
+**Completeness.** SMA\* is complete provided the shallowest goal depth $d$ is less than the memory limit. If no reachable solution exists within memory, it returns the best solution attainable.
+
+**Optimality.** SMA\* is optimal if an optimal solution is reachable; otherwise it returns the best reachable solution.
+
+**Thrashing.** When the memory limit approaches $d$, SMA\* may be forced to discard nodes on the optimal solution path to explore alternatives, find those alternatives inferior, and regenerate the original path from the root — causing node expansion counts to spike dramatically (see §Benchmarks).
+
+---
+
+## Benchmarks
+
+Results on a representative 10×10 maze (solution depth $d = 19$) are reported below; full benchmark results across additional configurations are reproducible via `benchmark.py`. Node expansion counts and peak memory usage are reported as single-run measurements; timing is recorded in milliseconds.
+
+| Algorithm | Path Length | Nodes Expanded | Peak Memory (nodes) | Time (ms) |
 | :--- | :---: | :---: | :---: | :---: |
-| **BFS** | 19 | 36 | 41 | 0.24 |
-| **A\*** | 19 | 30 | 37 | 0.12 |
-| **IDA\*** | 19 | 31 | 19 | 0.18 |
-| **SMA\*** (Limit: 50) | 19 | 38 | 33 | 0.24 |
-| **SMA\*** (Limit: 25) | 19 | 38 | 25 | 0.24 |
+| BFS | 19 | 36 | 41 | 0.24 |
+| A\* | 19 | 30 | 37 | 0.12 |
+| IDA\* | 19 | 31 | 19 | 0.18 |
+| SMA\* (limit = 50) | 19 | 38 | 33 | 0.24 |
+| SMA\* (limit = 25) | 19 | 38 | 25 | 0.24 |
 
+A\* achieves the fewest node expansions among all algorithms, consistent with its optimal efficiency guarantee. IDA\* matches near-A\* expansion counts while using memory linear in $d$, confirming the theoretical space advantage at the cost of repeated state visits. Both SMA\* configurations find the optimal path and, at this maze scale, the tighter memory limit (25 nodes) does not force pruning along the optimal path — hence identical expansion counts across both settings.
 
-### The "Thrashing" Case
-During development, setting the SMA* memory limit too close to $d$ (e.g., memory limit = 20) resulted in a massive spike in node expansions (reaching **>815,000**). This occurs because the algorithm is forced to discard nodes on the optimal solution path to explore alternatives, only to find those alternatives are inferior, requiring the regeneration of the original path from the root.
+### Thrashing
+
+Setting the SMA\* memory limit to 20 — within one node of $d$ — produced a pathological expansion count exceeding 815,000. This confirms the theoretical prediction: when memory is insufficient to hold the optimal path simultaneously with the nodes required to demonstrate its optimality, SMA\* enters a cycle of pruning and regenerating the same branches, yielding superlinear growth in node expansions relative to unconstrained A\*.
 
 ---
 
-##  Execution
+## Reproduction
 
-To run the benchmark suite and see these metrics in action:
 ```bash
 python benchmark.py
+```
+
+---
+
+## References
+
+Russell, S., & Norvig, P. (2010). *Artificial Intelligence: A Modern Approach* (3rd ed.). Prentice Hall.
